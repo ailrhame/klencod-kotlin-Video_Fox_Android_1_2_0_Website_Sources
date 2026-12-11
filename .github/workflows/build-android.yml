@@ -1,0 +1,63 @@
+name: Video Fox Android Build
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'app/**'
+      - 'worker/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test API gateway
+        run: node --test worker/test/*.test.js
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Validate project files
+        run: |
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/com/videofox/app/MainActivity.kt
+          test -f app/src/main/java/com/videofox/app/Api.kt
+          test -f app/src/main/java/com/videofox/app/SourceEngine.kt
+          test -f app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          test -f worker/src/index.js
+      - name: Build debug APK
+        env:
+          VIDEOFOX_API_BASE_URL: ${{ secrets.VIDEOFOX_API_BASE_URL }}
+        run: gradle --no-daemon assembleDebug
+      - name: Verify APK
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Video-Fox-1.2.0-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
